@@ -1,147 +1,285 @@
-# Distributed API Rate Limiter (Spring Boot)
+# 🚀 Distributed API Rate Limiter (Spring Boot)
 
-Standalone Java Spring Boot backend implementing a **sliding-window** API rate limiter **per userId**.
+A production-oriented **Spring Boot backend system** implementing a **Sliding Window Rate Limiting algorithm** to control API traffic per user.
 
-This repo is designed to be interview-ready: clean layered architecture, clear algorithm, thread safety, strong HTTP semantics, and optional Redis support for distributed deployments.
+This project demonstrates **backend engineering, system design, and DSA integration**, designed to simulate real-world scenarios such as **API throttling in banking systems, login protection, and traffic control**.
 
-## Tech stack
+---
 
-- Java + Spring Boot
-- Maven (via **Maven Wrapper**: `mvnw.cmd`)
-- REST APIs
-- In-memory storage (timestamps per user)
-- Bonus: Redis backend for distributed rate limiting
+## 📌 Overview
 
-## Features
+Modern backend systems must prevent overload and ensure fair usage.
+This project enforces **per-user request limits** within a defined time window.
 
-- Layered architecture: **Controller → Service → Repository**
-- Sliding Window algorithm using per-user timestamps
-- Thread-safe (supports concurrent users/requests)
-- Returns **HTTP 429** when limit exceeded
-- Configurable limits via `application.properties`
-- Bonus: Optional **Redis** backend with TTL for distributed rate limiting
-- Rate-limit headers:
-  - `X-RateLimit-Limit`
-  - `X-RateLimit-Remaining`
-  - `X-RateLimit-Reset` (epoch seconds; best-effort)
-  - `Retry-After` on 429
-- Observability:
-  - Spring Boot Actuator + Micrometer counter `rate_limiter_requests_total{result="allowed|blocked"}`
+* Limits API calls per userId
+* Uses **Sliding Window algorithm** for accuracy
+* Supports both **in-memory and Redis-based distributed setups**
 
-## Project structure
+---
 
-The implementation follows the required layered architecture:
+## 🛠️ Tech Stack
 
-- `controller/RateLimiterController.java`
-- `service/RateLimiterService.java`
-- `repository/InMemoryStore.java`
-- `exception/GlobalExceptionHandler.java`
-- `config/RateLimitProperties.java`
+* **Java + Spring Boot**
+* **Maven (Maven Wrapper: mvnw.cmd)**
+* **REST APIs**
+* **In-memory storage (HashMap + timestamps)**
+* *(Optional)* Redis for distributed rate limiting
+* Spring Boot Actuator + Micrometer (metrics)
 
-Bonus:
-- `repository/RedisStore.java`
+---
 
-## API endpoints
+## 🧱 System Architecture
 
-### 1) `GET /api/resource?userId={id}`
+```text
+Client (Postman / API Consumer)
+        ↓
+Controller (API Layer)
+        ↓
+Service (Business Logic - Rate Limiting)
+        ↓
+Repository (Data Access Layer)
+        ↓
+In-Memory Store / Redis
+```
 
-- **200 OK** if allowed
-- **429 Too Many Requests** if exceeded
+### Design Principles:
 
-Response headers (both 200 and 429):
-- `X-RateLimit-Limit`
-- `X-RateLimit-Remaining`
-- `X-RateLimit-Reset` (epoch seconds; present when there is at least 1 request in window)
+* **Separation of Concerns** (Controller → Service → Repository)
+* **Scalability** (Switch between in-memory and Redis)
+* **Extensibility** (Pluggable storage layer)
 
-On **429**, also includes:
-- `Retry-After` (seconds until the next request should be allowed)
+---
 
-### 2) `GET /api/status?userId={id}`
+## 🔄 Request Flow
 
-Returns the current request count inside the active window, plus rate-limit headers.
+1. Client sends request with `userId`
+2. Controller receives request and forwards to Service
+3. Service:
 
-## Configuration
+   * Fetches timestamps from repository
+   * Removes expired timestamps (`now - window`)
+   * Checks if request count < limit
+4. If allowed:
 
-Edit `src/main/resources/application.properties`:
+   * Adds current timestamp
+   * Returns success response
+5. If limit exceeded:
 
-- `rate.limit` (default `5`)
-- `rate.window` (default `60000`, milliseconds)
-- `rate.backend` (`inmemory` or `redis`)
+   * Returns **HTTP 429 (Too Many Requests)**
 
-Redis (only used when `rate.backend=redis`):
-- `spring.data.redis.host`
-- `spring.data.redis.port`
+---
 
-## Run (in-memory backend)
+## ⚙️ Core Features
 
-From the project root:
+* Sliding Window rate limiting per user
+* Thread-safe request handling
+* Configurable limits via properties
+* HTTP-compliant responses
+* Modular and scalable design
+
+---
+
+## 📊 Rate Limiting Logic
+
+* Each user maintains a list of request timestamps
+* On each request:
+
+  * Remove expired timestamps
+  * Check active request count
+  * Allow or reject
+
+Implementation uses:
+
+```java
+HashMap<Long, List<Long>>
+```
+
+---
+
+## 🌐 API Endpoints
+
+### 🔹 Access Resource
+
+`GET /api/resource?userId={id}`
+
+* **200 OK** → Request allowed
+* **429 Too Many Requests** → Limit exceeded
+
+---
+
+### 🔹 Check Status
+
+`GET /api/status?userId={id}`
+
+Returns:
+
+* Current request count
+* Rate limit metadata
+
+---
+
+## 📩 Response Headers
+
+* `X-RateLimit-Limit` → Max allowed requests
+* `X-RateLimit-Remaining` → Remaining requests
+* `X-RateLimit-Reset` → Reset time (epoch seconds)
+* `Retry-After` → Time until next request allowed (on 429)
+
+---
+
+## ⚙️ Configuration
+
+Edit `application.properties`:
+
+```properties
+rate.limit=5
+rate.window=60000
+rate.backend=inmemory
+```
+
+### Redis Configuration (Optional)
+
+```properties
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+```
+
+---
+
+## 📂 Project Structure
+
+```
+controller/
+    RateLimiterController.java
+
+service/
+    RateLimiterService.java
+
+repository/
+    InMemoryStore.java
+    RedisStore.java (optional)
+
+exception/
+    GlobalExceptionHandler.java
+
+config/
+    RateLimitProperties.java
+```
+
+---
+
+## ▶️ Running the Project
+
+### Run (In-Memory Backend)
 
 ```bash
 .\mvnw.cmd spring-boot:run
 ```
 
-Test quickly:
+---
+
+### Quick Test
 
 ```bash
 curl -i "http://localhost:8080/api/resource?userId=1"
 curl -i "http://localhost:8080/api/status?userId=1"
 ```
 
-Trigger rate limit (6th should return 429 when `rate.limit=5`):
+---
+
+### Trigger Rate Limit
 
 ```bash
 powershell -NoProfile -Command "1..6 | ForEach-Object { curl.exe -s -o NUL -w '%{http_code} ' 'http://localhost:8080/api/resource?userId=99' }"
 ```
 
-## Run (Redis backend, bonus)
+---
 
-1) Start Redis (Docker example):
+## 🔄 Redis Mode (Optional)
+
+Start Redis:
 
 ```bash
 docker run --rm -p 6379:6379 redis:7
 ```
 
-2) Set in `application.properties`:
+Update config:
 
-- `rate.backend=redis`
+```properties
+rate.backend=redis
+```
 
-3) Run:
+Run again:
 
 ```bash
 .\mvnw.cmd spring-boot:run
 ```
 
-## Metrics (Actuator)
+---
 
-The following endpoints are enabled:
-- `GET /actuator/health`
-- `GET /actuator/metrics`
-- `GET /actuator/metrics/rate_limiter_requests_total`
+## 📈 Observability
 
-Example:
+* Spring Boot Actuator enabled
+* Metrics available:
 
-```bash
-curl "http://localhost:8080/actuator/metrics/rate_limiter_requests_total"
+```
+/actuator/health
+/actuator/metrics
+/actuator/metrics/rate_limiter_requests_total
 ```
 
-## Run tests
+---
 
-```bash
-.\mvnw.cmd test
-```
+## 🧠 Design Decisions
 
-## How Sliding Window works (high level)
+* **Sliding Window vs Fixed Window**
+  Provides more accurate and fair rate limiting
 
-For each user:
+* **HashMap Storage**
+  Enables O(1) user lookup
 
-1) Keep a collection of request timestamps (ms), in ascending order.
-2) On every request, remove timestamps older than \(now - window\).
-3) If remaining count is less than `rate.limit`, allow and record the request.
-4) Otherwise block and return **429**.
+* **Timestamp List**
+  Efficient removal of expired requests
 
-## Notes for interviews
+* **HTTP 429 Usage**
+  Follows standard API rate limiting semantics
 
-- In-memory implementation conceptually uses `HashMap<Long, List<Long>>` (userId → timestamps).
-- Expired entries are removed from the **head** of the list (efficient cleanup).
-- Redis implementation uses a **ZSET** per user and Lua scripts for atomicity + TTL expiration.
+* **Redis Integration**
+  Enables distributed rate limiting across multiple instances
 
+---
+
+## 📈 Scalability Considerations
+
+* **In-Memory** → Suitable for single-instance systems
+* **Redis** → Supports distributed environments and high traffic
+* **Thread Safety** → Handles concurrent requests correctly
+
+---
+
+## 🚀 Use Cases
+
+* API request throttling
+* Login attempt limiting
+* Payment system protection
+* Preventing abuse and traffic spikes
+
+---
+
+## 🚀 Future Improvements
+
+* Token Bucket / Leaky Bucket implementation
+* Dynamic user-based rate limits
+* API authentication integration
+* Monitoring dashboard
+
+---
+
+## 🧠 Learning Outcomes
+
+* Applying DSA (Sliding Window) in backend systems
+* Designing scalable API architectures
+* Handling concurrency and system limits
+* Writing production-ready REST APIs
+
+---
